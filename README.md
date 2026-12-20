@@ -82,6 +82,15 @@ Visualize this config.yaml as a Mermaid YAML diagram and preview it in ASCII
 Validate every Mermaid block in docs/architecture.md and fix any syntax errors
 ```
 
+### Mermaid Live Editor Links
+
+`live-url` prints a link that opens a diagram in [Mermaid Live Editor](https://mermaid.live), so nothing has to be copied out of a terminal (where invisible characters can change and break the paste). The link is built locally: the code is deflated into the URL fragment, which the browser does not send to the server. In chat the skill gives both the ` ```mermaid ` code block and this link.
+
+```bash
+node skills/mermaid/scripts/mermaid-tool.mjs live-url flow.mmd
+node skills/mermaid/scripts/mermaid-tool.mjs live-url docs/arch.md --block 2 --view
+```
+
 ### Diagram Type Priorities
 
 `skills/mermaid/priorities.json` gives each diagram type a level, keyed by its reference file name:

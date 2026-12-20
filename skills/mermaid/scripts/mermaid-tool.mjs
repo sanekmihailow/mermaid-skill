@@ -13,6 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import zlib from 'node:zlib';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SKILL_ROOT = path.resolve(__dirname, '..');
@@ -41,6 +42,8 @@ Commands:
   extract <markdown>     Extract fenced \`\`\`mermaid blocks from a Markdown file
   types                  List available local references and Mermaid v13 diagram types
   priorities             Show diagram type priorities (-1 never ... 4 preferred)
+  live-url <file|->      Print a Mermaid Live Editor link that opens the diagram
+                         (built locally; no network access)
 
 Validate options:
   --stdin                Read diagram source from stdin (or pass "-" as target)
@@ -48,6 +51,12 @@ Validate options:
   --json                 Emit machine-readable JSON report to stdout
   --priorities <file>    Priorities file (default: priorities.json next to SKILL.md);
                          a diagram whose type is at level -1 is reported as a warning
+
+Live-url options:
+  --block <N>            1-based block index for a Markdown file (default: 1)
+  --theme <name>         Editor theme (default: default)
+  --view                 Link to the read-only view instead of the editor
+  --json                 Emit {"source", "url"} JSON
 
 Priorities options:
   --priorities <file>    Priorities file to read instead of the default
@@ -78,7 +87,42 @@ Examples:
   printf 'flowchart LR\\n  A --> B\\n' | node scripts/mermaid-tool.mjs validate -
   node scripts/mermaid-tool.mjs render flow.mmd --format ascii --width 80
   node scripts/mermaid-tool.mjs render docs/arch.md --block 2 --format svg -o arch.svg
+  node scripts/mermaid-tool.mjs live-url flow.mmd
 `;
+
+export const LIVE_EDITOR_BASE = 'https://mermaid.live';
+
+/**
+ * Build a Mermaid Live Editor link that carries the diagram in the URL
+ * fragment (the "pako:" state: zlib-deflated JSON, base64url without padding).
+ * Built locally; the fragment is not sent to the server when the link opens.
+ *
+ * @param {string} code
+ * @param {{theme?: string, mode?: 'edit' | 'view'}} [options]
+ * @returns {string}
+ */
+export function buildLiveEditorUrl(code, { theme = 'default', mode = 'edit' } = {}) {
+  const state = {
+    code: code.replace(/\s+$/, '') + '\n',
+    mermaid: JSON.stringify({ theme }),
+    autoSync: true,
+    updateDiagram: true,
+  };
+  const packed = zlib.deflateSync(Buffer.from(JSON.stringify(state), 'utf8'), { level: 9 });
+  return `${LIVE_EDITOR_BASE}/${mode}#pako:${packed.toString('base64url')}`;
+}
+
+/**
+ * Inverse of buildLiveEditorUrl: the editor state stored in a pako: link.
+ *
+ * @param {string} url
+ * @returns {{code: string, mermaid: string}}
+ */
+export function decodeLiveEditorUrl(url) {
+  const match = /#pako:([A-Za-z0-9_-]+)$/.exec(url);
+  if (!match) throw new Error('Not a Mermaid Live Editor pako: link');
+  return JSON.parse(zlib.inflateSync(Buffer.from(match[1], 'base64url')).toString('utf8'));
+}
 
 /** Mermaid diagramType values whose priorities.json key (reference file name) differs. */
 const DIAGRAM_TYPE_KEYS = {
@@ -682,6 +726,34 @@ async function cmdValidate(argv) {
   return passed ? EXIT_OK : EXIT_DIAGRAM_ERROR;
 }
 
+/**
+ * Read one diagram from stdin, a .mmd file, or block N of a Markdown file.
+ *
+ * @returns {Promise<{sourceLabel: string, code: string}>}
+ */
+async function readDiagramSource(target, fromStdin, block) {
+  if (fromStdin) return { sourceLabel: '<stdin>', code: await readStdin() };
+  if (!fs.existsSync(target)) {
+    throw new UsageError(`Input file not found: ${target}`);
+  }
+  const raw = fs.readFileSync(target, 'utf8');
+  if (!MARKDOWN_EXTS.has(path.extname(target).toLowerCase())) {
+    return { sourceLabel: target, code: raw };
+  }
+  const blockNum = Number.parseInt(block, 10);
+  if (!Number.isInteger(blockNum) || blockNum < 1) {
+    throw new UsageError(`--block must be a positive integer, received "${block}".`);
+  }
+  const blocks = extractMermaidBlocks(raw);
+  if (blocks.length === 0) {
+    throw new UsageError(`No \`\`\`mermaid code blocks found in ${target}.`);
+  }
+  if (blockNum > blocks.length) {
+    throw new UsageError(`Requested --block ${blockNum}, but ${target} only has ${blocks.length} Mermaid block(s).`);
+  }
+  return { sourceLabel: target, code: blocks[blockNum - 1].code };
+}
+
 async function cmdRender(argv) {
   const { values, positionals } = parseArgs({
     args: argv,
@@ -738,33 +810,7 @@ async function cmdRender(argv) {
     }
   }
 
-  let sourceLabel = '<stdin>';
-  let diagramCode;
-  if (fromStdin) {
-    diagramCode = await readStdin();
-  } else {
-    if (!fs.existsSync(target)) {
-      throw new UsageError(`Input file not found: ${target}`);
-    }
-    sourceLabel = target;
-    const raw = fs.readFileSync(target, 'utf8');
-    if (MARKDOWN_EXTS.has(path.extname(target).toLowerCase())) {
-      const blockNum = Number.parseInt(values.block, 10);
-      if (!Number.isInteger(blockNum) || blockNum < 1) {
-        throw new UsageError(`--block must be a positive integer, received "${values.block}".`);
-      }
-      const blocks = extractMermaidBlocks(raw);
-      if (blocks.length === 0) {
-        throw new UsageError(`No \`\`\`mermaid code blocks found in ${target}.`);
-      }
-      if (blockNum > blocks.length) {
-        throw new UsageError(`Requested --block ${blockNum}, but ${target} only has ${blocks.length} Mermaid block(s).`);
-      }
-      diagramCode = blocks[blockNum - 1].code;
-    } else {
-      diagramCode = raw;
-    }
-  }
+  const { sourceLabel, code: diagramCode } = await readDiagramSource(target, fromStdin, values.block);
 
   const { mod, version } = await loadMermaid();
   const mermaid = mod.createMermaid();
@@ -950,6 +996,40 @@ async function cmdTypes(argv) {
   return EXIT_OK;
 }
 
+async function cmdLiveUrl(argv) {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      block: { type: 'string', default: '1' },
+      theme: { type: 'string', default: 'default' },
+      view: { type: 'boolean', default: false },
+      stdin: { type: 'boolean', default: false },
+      json: { type: 'boolean', default: false },
+      help: { type: 'boolean', short: 'h', default: false },
+    },
+  });
+
+  if (values.help) {
+    console.log(HELP_TEXT);
+    return EXIT_OK;
+  }
+
+  const target = positionals[0];
+  const fromStdin = values.stdin || target === '-' || target === undefined;
+  if (!fromStdin && positionals.length > 1) {
+    throw new UsageError('live-url accepts at most one input file.');
+  }
+  const { sourceLabel, code } = await readDiagramSource(target, fromStdin, values.block);
+  if (!code.trim()) {
+    throw new UsageError(`No diagram code in ${sourceLabel}.`);
+  }
+
+  const url = buildLiveEditorUrl(code, { theme: values.theme, mode: values.view ? 'view' : 'edit' });
+  console.log(values.json ? JSON.stringify({ source: sourceLabel, url }) : url);
+  return EXIT_OK;
+}
+
 async function cmdPriorities(argv) {
   const { values } = parseArgs({
     args: argv,
@@ -1028,6 +1108,9 @@ async function main() {
         break;
       case 'priorities':
         code = await cmdPriorities(rest);
+        break;
+      case 'live-url':
+        code = await cmdLiveUrl(rest);
         break;
       default:
         throw new UsageError(`Unknown command "${subcommand}". Run with --help to see available commands.`);

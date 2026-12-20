@@ -25,6 +25,7 @@ Follow this sequence for every diagram task:
    - Use semantic node IDs, clear visual grouping, and YAML frontmatter (`---`) for `title` and `config:` instead of deprecated `%%{init}%%` directives.
    - **Diagrams given in chat for the user to copy (into Mermaid Live Editor, a wiki, a ticket) get no frontmatter**: copying from a terminal can drop the line break after `---`, and the editor then fails with `Parse error on line 1: ---title:`. Put the title inside the diagram where the type allows it (`title …` line in `sequenceDiagram`, `gantt`, `timeline`, `journey`, `quadrantChart`, `radar-beta`; `pie title …`; `title "…"` in `xychart`); for other types such as `flowchart`, give the title in the message text instead. Use frontmatter there only when `config:` is really needed, and tell the user to keep the line breaks. Files written to disk (`.mmd`, Markdown) keep frontmatter as usual.
    - Apply the gotchas below to avoid common parser traps.
+   - **In chat, give the diagram both ways**: the fenced ` ```mermaid ` code block as text, and right after it a Mermaid Live Editor link built from the same validated code (`node <skill-dir>/scripts/mermaid-tool.mjs live-url <file|->`). Copying from a terminal can alter invisible characters and break the paste; the link carries the code itself. The link is built locally; the code sits in the URL fragment, which the browser does not send to the server.
 4. **Validate before finishing** (when Node.js 20+ is available). `<skill-dir>` is the directory containing this `SKILL.md`; use its absolute path, since the working directory is usually the user's project:
    ```bash
    node <skill-dir>/scripts/mermaid-tool.mjs validate <file-or-dir>
@@ -137,6 +138,7 @@ Load these on demand only when the task involves styling, labels, math, plugins,
 ## Available Script
 
 - **`scripts/mermaid-tool.mjs`** — Zero-dependency Node.js CLI backed by Mermaid v13 (no Puppeteer/Chromium required). Run `node <skill-dir>/scripts/mermaid-tool.mjs --help` for all flags.
+  - `live-url <file|-> [--block N] [--theme <name>] [--view] [--json]` — prints a Mermaid Live Editor link (`https://mermaid.live/edit#pako:…`) that opens the diagram, built locally.
   - `priorities [--json]` — prints the diagram type levels from `priorities.json`, highest first.
   - `validate <file|dir|-> [--strict] [--json] [--priorities <file>]` — extracts and validates all `.mmd` files or fenced ` ```mermaid ` blocks in Markdown, remapping error line numbers to exact Markdown line numbers.
   - `render <file|-> [--format ascii|svg] [-o <out>] [--block N] [--theme <name>] [--charset unicode|ascii] [--width N|auto] [--static-colors]` — renders SVG or terminal ASCII/Unicode previews.

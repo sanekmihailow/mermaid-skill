@@ -11,6 +11,8 @@ import { parseSkillFrontmatter, validateRepo } from '../scripts/validate-repo.mj
 import { DIAGRAM_CONTEXT, diagramContextFor, prioritySummary } from '../hooks/diagram-priority.mjs';
 import {
   applyPriority,
+  buildLiveEditorUrl,
+  decodeLiveEditorUrl,
   extractMermaidBlocks,
   isTrustedCacheFile,
   loadPriorities,
@@ -487,6 +489,29 @@ describe('mermaid-tool.mjs CLI (live Mermaid v13)', () => {
     const listed = runTool(['priorities', '--json', '--priorities', file]);
     assert.equal(listed.status, 0, listed.stderr);
     assert.deepEqual(JSON.parse(listed.stdout).byLevel, { '-1': ['sankey'] });
+  });
+
+  it('builds a Mermaid Live Editor link that decodes back to the diagram', () => {
+    const code = 'sequenceDiagram\n    title Оплата\n    A->>B: привет\n';
+    const url = buildLiveEditorUrl(code);
+    assert.match(url, /^https:\/\/mermaid\.live\/edit#pako:[A-Za-z0-9_-]+$/);
+    const state = decodeLiveEditorUrl(url);
+    assert.equal(state.code, code);
+    assert.deepEqual(JSON.parse(state.mermaid), { theme: 'default' });
+    assert.match(buildLiveEditorUrl(code, { mode: 'view' }), /^https:\/\/mermaid\.live\/view#pako:/);
+
+    const md = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mermaid-live-')), 'doc.md');
+    fs.writeFileSync(md, '# Doc\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\n```mermaid\npie\n  "a" : 1\n```\n');
+    const cli = runTool(['live-url', md, '--block', '2', '--json']);
+    assert.equal(cli.status, 0, cli.stderr);
+    const { source, url: cliUrl } = JSON.parse(cli.stdout);
+    assert.equal(source, md);
+    assert.equal(decodeLiveEditorUrl(cliUrl).code, 'pie\n  "a" : 1\n');
+
+    const piped = runTool(['live-url', '-'], { input: 'flowchart LR\n  A --> B\n' });
+    assert.equal(piped.status, 0, piped.stderr);
+    assert.equal(decodeLiveEditorUrl(piped.stdout.trim()).code, 'flowchart LR\n  A --> B\n');
+    assert.equal(runTool(['live-url', '-'], { input: '  \n' }).status, 2);
   });
 
   it('lists local reference docs via types --json', () => {
