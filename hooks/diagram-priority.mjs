@@ -20,30 +20,46 @@ const PRIORITIES_FILE = path.resolve(
   'priorities.json',
 );
 
-/** Requests for diagrams and charts, English and Russian. */
-const DIAGRAM_PATTERNS = [
+/**
+ * Diagram requests, English and Russian, in three tiers so that code talk
+ * ("graph traversal", "схема БД в миграции", "create a CI pipeline") stays quiet.
+ * JS \b does not work for Cyrillic, so Russian words use explicit edges.
+ */
+const RU_START = '(?:^|[^а-яё])';
+const RU_END = '(?![а-яё])';
+
+/** Words that mean a diagram on their own. */
+const UNAMBIGUOUS = [
   /\bmermaid\b|мермейд|мермэйд/i,
-  /\bdiagrams?\b/i,
-  /\bflow\s?charts?\b/i,
-  /\bcharts?\b/i,
-  /\bgraphs?\b/i,
-  /\bplots?\b/i,
-  /\berds?\b/i,
-  /\buml\b/i,
-  /\bstate\s+machines?\b/i,
-  /\bmind\s?maps?\b/i,
+  /\bdiagrams?\b|диаграмм/i,
+  /\bflow\s?charts?\b|блок-?схем/i,
+  /\b(erds?|uml)\b/i,
+  /\bmind\s?maps?\b|майнд-?карт|интеллект-?карт|ментальн[а-яё]*\s+карт/i,
   /\bgantt\b/i,
-  /\bswim\s?lanes?\b/i,
-  /\b(sankey|treemap|venn|fishbone|ishikawa|kanban|wardley)\b/i,
-  /\b(draw|sketch|visuali[sz]e)\b[^.?!\n]{0,60}\b(architecture|workflow|pipeline|process|flow|schema|topology|lifecycle|data|metrics)\b/i,
-  /диаграмм/i,
-  /блок-?схем/i,
-  /схем[аеуыо]/i,
-  /график/i,
-  /гистограмм/i,
-  /майнд-?карт|ментальн\w*\s+карт|интеллект-?карт/i,
-  /гант/i,
-  /(нарисуй|изобрази|визуализируй|отобрази)[^.?!\n]{0,60}(архитектур|процесс|поток|пайплайн|воркфлоу|workflow|топологи|жизненн\w*\s+цикл|связ|данн|метрик)/i,
+  new RegExp(`${RU_START}ганта?${RU_END}`, 'i'),
+  /\b(swim\s?lanes?|sankey|treemap|venn|fishbone|ishikawa|wardley)\b/i,
+];
+
+/** Verbs of drawing: these combine with visual nouns and with subjects. */
+const DRAW_VERB = String.raw`(?:\b(?:draw|sketch|visuali[sz]e|depict|illustrate)\b|${RU_START}(?:нарис|изобраз|визуализ|отрис|наброса))`;
+/** Verbs of making: these combine with visual nouns only. */
+const MAKE_VERB = String.raw`(?:\b(?:create|make|build|generate|render|add)\b|${RU_START}(?:постро|сдела|созда|сгенер|добав))`;
+
+/** Nouns that are visual but also common in code talk. */
+const VISUAL_NOUN = String.raw`(?:\b(?:charts?|plots?|schemes?|visuali[sz]ations?)\b|схем|график|гистограмм)`;
+/** Things one draws, which on their own are usually code or ops talk. */
+const SUBJECT_NOUN = String.raw`(?:\b(?:graphs?|architecture|workflows?|pipelines?|process(?:es)?|flows?|topology|lifecycle|state\s+machines?|kanban)\b|архитектур|процесс|поток|пайплайн|воркфлоу|топологи|жизненн[а-яё]*\s+цикл|связ)`;
+
+/** A verb and a noun within one sentence, in either order. */
+function near(verb, noun) {
+  const gap = '[^.?!\\n]{0,50}?';
+  return new RegExp(`${verb}${gap}${noun}|${noun}${gap}${verb}`, 'i');
+}
+
+const DIAGRAM_PATTERNS = [
+  ...UNAMBIGUOUS,
+  near(DRAW_VERB, `(?:${VISUAL_NOUN}|${SUBJECT_NOUN})`),
+  near(MAKE_VERB, VISUAL_NOUN),
 ];
 
 export const DIAGRAM_CONTEXT = [

@@ -233,20 +233,42 @@ describe('diagram priority hook (hooks/diagram-priority.mjs)', () => {
       'make a flowchart of the deploy',
       'ERD for the users table',
       'visualize the CI pipeline',
-      'bar chart of monthly revenue',
+      'draw the architecture of the service',
+      'create a bar chart of monthly revenue',
       'нарисуй схему авторизации',
+      'схему авторизации нарисуй',
       'сделай блок-схему процесса',
       'Построй ER-диаграмму для заказов',
       'построй график продаж по месяцам',
       'диаграмма Ганта для релиза',
+      'визуализируй пайплайн CI',
+      'сделай майнд-карту по теме',
       'Validate the mermaid blocks in docs/',
     ]) {
       assert.equal(diagramContextFor(prompt, NO_PRIORITIES), DIAGRAM_CONTEXT, prompt);
     }
   });
 
-  it('stays silent for other prompts and bad input', () => {
-    for (const prompt of ['fix the failing test', 'переименуй функцию', 'commit this', '', null, 42]) {
+  it('stays silent for code talk, other prompts and bad input', () => {
+    for (const prompt of [
+      'fix the failing test',
+      'переименуй функцию',
+      'объясни схему оплаты в коде',
+      'миграция схемы БД упала',
+      'graph traversal in this function',
+      'build a graph data structure',
+      'fix the plot function',
+      'chart.js падает с ошибкой',
+      'create a CI pipeline',
+      'создай пайплайн для деплоя',
+      'добавь процесс в systemd',
+      'какая архитектура у проекта?',
+      'графика в игре тормозит',
+      'гантели и спорт',
+      '',
+      null,
+      42,
+    ]) {
       assert.equal(diagramContextFor(prompt, NO_PRIORITIES), null, String(prompt));
     }
   });
