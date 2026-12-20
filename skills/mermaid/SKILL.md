@@ -23,6 +23,7 @@ Follow this sequence for every diagram task:
 3. **Author clean Mermaid v13 code**:
    - Wrap diagrams in fenced ` ```mermaid ` blocks (or `.mmd` files when requested).
    - Use semantic node IDs, clear visual grouping, and YAML frontmatter (`---`) for `title` and `config:` instead of deprecated `%%{init}%%` directives.
+   - **Diagrams given in chat for the user to copy (into Mermaid Live Editor, a wiki, a ticket) get no frontmatter**: copying from a terminal can drop the line break after `---`, and the editor then fails with `Parse error on line 1: ---title:`. Put the title inside the diagram where the type allows it (`title …` line in `sequenceDiagram`, `gantt`, `timeline`, `journey`, `quadrantChart`, `radar-beta`; `pie title …`; `title "…"` in `xychart`); for other types such as `flowchart`, give the title in the message text instead. Use frontmatter there only when `config:` is really needed, and tell the user to keep the line breaks. Files written to disk (`.mmd`, Markdown) keep frontmatter as usual.
    - Apply the gotchas below to avoid common parser traps.
 4. **Validate before finishing** (when Node.js 20+ is available). `<skill-dir>` is the directory containing this `SKILL.md`; use its absolute path, since the working directory is usually the user's project:
    ```bash

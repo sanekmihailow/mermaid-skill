@@ -20,6 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and
 
 ### Changed
 
+- `SKILL.md`: diagrams given in chat for copying get no YAML frontmatter (a lost line break after `---` breaks Mermaid Live Editor); the title goes inside the diagram where the type allows it, or into the message text.
 - `SKILL.md` calls the script as `node <skill-dir>/scripts/mermaid-tool.mjs`: the working directory is the user's project, not the skill, and documents the Mermaid loading order with a warning about untrusted repositories.
 - Repository, homepage, install commands and marketplace owners point to the fork `sanekmihailow/mermaid-skill`; WH-2099 stays the author.
 
