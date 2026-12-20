@@ -6,8 +6,8 @@
     "name": "WH-2099",
     "url": "https://github.com/WH-2099"
   },
-  "homepage": "https://github.com/WH-2099/mermaid-skill",
-  "repository": "https://github.com/WH-2099/mermaid-skill",
+  "homepage": "https://github.com/sanekmihailow/mermaid-skill",
+  "repository": "https://github.com/sanekmihailow/mermaid-skill",
   "license": "MIT",
   "keywords": [
     "mermaid",
@@ -32,7 +32,7 @@
       "Read",
       "Write"
     ],
-    "websiteURL": "https://github.com/WH-2099/mermaid-skill",
+    "websiteURL": "https://github.com/sanekmihailow/mermaid-skill",
     "defaultPrompt": [
       "Draw a sequence diagram for OAuth 2.0 PKCE login and validate it",
       "Create an agentflow diagram for our automated code review pipeline",

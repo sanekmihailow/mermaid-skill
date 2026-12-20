@@ -1,5 +1,7 @@
 # Mermaid Skill & Multi-CLI Agent Plugin
 
+> Fork of [WH-2099/mermaid-skill](https://github.com/WH-2099/mermaid-skill).
+
 <p align="center">
   <img src="assets/icon.svg" alt="Mermaid Diagrams Plugin" width="96" height="96" />
 </p>
@@ -21,18 +23,18 @@ Ships as **both** a portable Skill (`skills/mermaid/`) and a native **Plugin / E
 
 | Coding CLI / Client | Manifest(s) | Install Command |
 | --- | --- | --- |
-| **Google Antigravity (`agy`)** | `.antigravity-plugin/plugin.json` + `plugin.json` | `agy plugin install https://github.com/WH-2099/mermaid-skill` |
-| **OpenAI Codex CLI** | `.codex-plugin/plugin.json` + `plugin.json` + `.agents/plugins/marketplace.json` | `codex plugin marketplace add WH-2099/mermaid-skill` *(then enable `mermaid@mermaid-skill` via `/plugins` or `.codex/config.toml`)* |
-| **Claude Code** | `.claude-plugin/plugin.json` + `.claude-plugin/marketplace.json` | `claude plugin marketplace add WH-2099/mermaid-skill && claude plugin install mermaid@mermaid-skill` |
-| **GitHub Copilot CLI / VS Code** | `plugin.json` + `.github/plugin/marketplace.json` | `copilot plugin install WH-2099/mermaid-skill` *(or `copilot plugin marketplace add WH-2099/mermaid-skill && copilot plugin install mermaid@mermaid-skill`)* |
-| **Cursor** | `.cursor-plugin/plugin.json` + `.cursor-plugin/marketplace.json` + `plugin.json` | Add `WH-2099/mermaid-skill` as a marketplace, or clone into `~/.cursor/plugins/local/mermaid-skill` |
-| **Gemini CLI** | `gemini-extension.json` | `gemini extensions install https://github.com/WH-2099/mermaid-skill` |
-| **Any Agent Plugins 1.0 Client** | `plugin.json` (`agent-plugins.org` v1.0.0) | Point your client at `https://github.com/WH-2099/mermaid-skill` or a local clone |
+| **Google Antigravity (`agy`)** | `.antigravity-plugin/plugin.json` + `plugin.json` | `agy plugin install https://github.com/sanekmihailow/mermaid-skill` |
+| **OpenAI Codex CLI** | `.codex-plugin/plugin.json` + `plugin.json` + `.agents/plugins/marketplace.json` | `codex plugin marketplace add sanekmihailow/mermaid-skill` *(then enable `mermaid@mermaid-skill` via `/plugins` or `.codex/config.toml`)* |
+| **Claude Code** | `.claude-plugin/plugin.json` + `.claude-plugin/marketplace.json` | `claude plugin marketplace add sanekmihailow/mermaid-skill && claude plugin install mermaid@mermaid-skill` |
+| **GitHub Copilot CLI / VS Code** | `plugin.json` + `.github/plugin/marketplace.json` | `copilot plugin install sanekmihailow/mermaid-skill` *(or `copilot plugin marketplace add sanekmihailow/mermaid-skill && copilot plugin install mermaid@mermaid-skill`)* |
+| **Cursor** | `.cursor-plugin/plugin.json` + `.cursor-plugin/marketplace.json` + `plugin.json` | Add `sanekmihailow/mermaid-skill` as a marketplace, or clone into `~/.cursor/plugins/local/mermaid-skill` |
+| **Gemini CLI** | `gemini-extension.json` | `gemini extensions install https://github.com/sanekmihailow/mermaid-skill` |
+| **Any Agent Plugins 1.0 Client** | `plugin.json` (`agent-plugins.org` v1.0.0) | Point your client at `https://github.com/sanekmihailow/mermaid-skill` or a local clone |
 
 #### Local / One-Session Plugin Testing
 
 ```bash
-git clone https://github.com/WH-2099/mermaid-skill.git
+git clone https://github.com/sanekmihailow/mermaid-skill.git
 
 # Antigravity CLI
 agy plugin install ./mermaid-skill
@@ -56,16 +58,16 @@ Works across **75+ agents** (Claude Code, Codex, Cursor, Windsurf, Antigravity, 
 
 ```bash
 # Project-local install
-npx skills add WH-2099/mermaid-skill
+npx skills add sanekmihailow/mermaid-skill
 
 # Global install across all projects
-npx skills add WH-2099/mermaid-skill -g
+npx skills add sanekmihailow/mermaid-skill -g
 ```
 
 Or copy `skills/mermaid/` manually into your agent's skills directory (`.agents/skills/`, `.claude/skills/`, etc.):
 
 ```bash
-git clone https://github.com/WH-2099/mermaid-skill.git
+git clone https://github.com/sanekmihailow/mermaid-skill.git
 cp -r mermaid-skill/skills/mermaid /path/to/your/project/.agents/skills/
 ```
 
@@ -82,7 +84,9 @@ Validate every Mermaid block in docs/architecture.md and fix any syntax errors
 
 ### Bundled Zero-Browser CLI
 
-Requires Node.js 20+. Mermaid v13 is resolved automatically from local `node_modules`, `PATH`, or cached on-demand via `npx`:
+Requires Node.js 20+. Mermaid v13 is resolved in this order: `MERMAID_MODULE_PATH`, `node_modules/mermaid` upward from the working directory, the skill's own `node_modules`, a per-user cache (`$XDG_CACHE_HOME/mermaid-skill/`, `~/.cache/mermaid-skill/` or `%LOCALAPPDATA%\mermaid-skill\`), a `mermaid` binary on `PATH`, and finally the pinned `mermaid@13.0.0` downloaded with `npx`.
+
+> Running the tool inside a repository imports that repository's `node_modules/mermaid`. For untrusted repositories set `MERMAID_MODULE_PATH` to a Mermaid install you trust.
 
 ```bash
 # Validate every ```mermaid block in Markdown files or directories (with exact MD line numbers)
@@ -162,7 +166,7 @@ npm run sync       # Re-sync and normalize docs from mermaid-js/mermaid
 
 ## Upgrading from v1.x
 
-In v2.0, the skill moved from `.claude/skills/mermaid/` to the open standard path `skills/mermaid/` and added native plugin manifests for Antigravity, Codex CLI, Claude Code, Copilot CLI, Cursor, Gemini CLI, and Open Agent Plugins 1.0. If you previously cloned this repo as a git submodule pointing at `.claude/skills/mermaid`, switch to your CLI's plugin install command above, run `npx skills add WH-2099/mermaid-skill`, or update your symlink to `skills/mermaid`.
+In v2.0, the skill moved from `.claude/skills/mermaid/` to the open standard path `skills/mermaid/` and added native plugin manifests for Antigravity, Codex CLI, Claude Code, Copilot CLI, Cursor, Gemini CLI, and Open Agent Plugins 1.0. If you previously cloned this repo as a git submodule pointing at `.claude/skills/mermaid`, switch to your CLI's plugin install command above, run `npx skills add sanekmihailow/mermaid-skill`, or update your symlink to `skills/mermaid`.
 
 ## License
 

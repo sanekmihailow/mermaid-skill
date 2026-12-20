@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Repository, Agent Skills, and Multi-CLI Plugin validator for WH-2099/mermaid-skill.
+ * Repository, Agent Skills, and Multi-CLI Plugin validator for sanekmihailow/mermaid-skill.
  *
  * Checks:
  *   1. Strict AAIF Agent Skills specification (agentskills.io/specification) for SKILL.md

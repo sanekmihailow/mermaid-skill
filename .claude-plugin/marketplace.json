@@ -2,8 +2,8 @@
   "name": "mermaid-skill",
   "description": "Official marketplace for the Mermaid v13 diagram generation, validation, and zero-browser SVG/ASCII rendering plugin.",
   "owner": {
-    "name": "WH-2099",
-    "url": "https://github.com/WH-2099"
+    "name": "sanekmihailow",
+    "url": "https://github.com/sanekmihailow"
   },
   "plugins": [
     {

@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- `mermaid-tool.mjs` keeps the resolved Mermaid entry path in a per-user cache (`$XDG_CACHE_HOME/mermaid-skill/`, `~/.cache/mermaid-skill/`, `%LOCALAPPDATA%\mermaid-skill\`, file mode 0600) instead of a fixed name in the shared temp dir, and ignores a cache file not owned by the current user, writable by others or a symlink: another local user could plant a path there and get their code imported.
+- The `npx` fallback downloads the pinned `mermaid@13.0.0` instead of any `mermaid@13`, so a new release is never pulled in silently.
+
+### Changed
+
+- `SKILL.md` calls the script as `node <skill-dir>/scripts/mermaid-tool.mjs`: the working directory is the user's project, not the skill, and documents the Mermaid loading order with a warning about untrusted repositories.
+- Repository, homepage, install commands and marketplace owners point to the fork `sanekmihailow/mermaid-skill`; WH-2099 stays the author.
+
 ## [2.0.0] - 2026-12-17
 
 ### Breaking Changes

@@ -1,7 +1,7 @@
 {
   "name": "mermaid-skill",
   "owner": {
-    "name": "WH-2099"
+    "name": "sanekmihailow"
   },
   "metadata": {
     "description": "Mermaid v13 diagram generation, validation, and zero-browser SVG/ASCII rendering plugin."

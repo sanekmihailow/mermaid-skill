@@ -7,7 +7,7 @@ metadata:
   author: WH-2099
   version: "2.0.0"
   mermaid-version: "13.0.0"
-  repository: https://github.com/WH-2099/mermaid-skill
+  repository: https://github.com/sanekmihailow/mermaid-skill
 ---
 
 # Mermaid v13 Diagram Generator & Validator
@@ -24,16 +24,16 @@ Follow this sequence for every diagram task:
    - Wrap diagrams in fenced ` ```mermaid ` blocks (or `.mmd` files when requested).
    - Use semantic node IDs, clear visual grouping, and YAML frontmatter (`---`) for `title` and `config:` instead of deprecated `%%{init}%%` directives.
    - Apply the gotchas below to avoid common parser traps.
-4. **Validate before finishing** (when Node.js 20+ is available):
+4. **Validate before finishing** (when Node.js 20+ is available). `<skill-dir>` is the directory containing this `SKILL.md`; use its absolute path, since the working directory is usually the user's project:
    ```bash
-   node scripts/mermaid-tool.mjs validate <file-or-dir>
+   node <skill-dir>/scripts/mermaid-tool.mjs validate <file-or-dir>
    # or pipe a single inline diagram via stdin:
-   printf 'flowchart LR\n  A --> B\n' | node scripts/mermaid-tool.mjs validate -
+   printf 'flowchart LR\n  A --> B\n' | node <skill-dir>/scripts/mermaid-tool.mjs validate -
    ```
    Fix any reported syntax errors or unexpected warnings (`--strict` fails on warnings too) and re-run until every block passes.
 5. **Render when helpful**:
-   - Terminal ASCII/Unicode preview: `node scripts/mermaid-tool.mjs render <file|-> --format ascii`
-   - Standalone deterministic SVG: `node scripts/mermaid-tool.mjs render <file|-> --format svg -o diagram.svg` (add `--static-colors` for `sharp`/`resvg`/Inkscape rasterizers).
+   - Terminal ASCII/Unicode preview: `node <skill-dir>/scripts/mermaid-tool.mjs render <file|-> --format ascii`
+   - Standalone deterministic SVG: `node <skill-dir>/scripts/mermaid-tool.mjs render <file|-> --format svg -o diagram.svg` (add `--static-colors` for `sharp`/`resvg`/Inkscape rasterizers).
 
 ## Diagram Type Catalog
 
@@ -120,11 +120,13 @@ Load these on demand only when the task involves styling, labels, math, plugins,
 
 ## Available Script
 
-- **`scripts/mermaid-tool.mjs`** — Zero-dependency Node.js CLI backed by Mermaid v13 (no Puppeteer/Chromium required). Run `node scripts/mermaid-tool.mjs --help` for all flags.
+- **`scripts/mermaid-tool.mjs`** — Zero-dependency Node.js CLI backed by Mermaid v13 (no Puppeteer/Chromium required). Run `node <skill-dir>/scripts/mermaid-tool.mjs --help` for all flags.
   - `validate <file|dir|-> [--strict] [--json]` — extracts and validates all `.mmd` files or fenced ` ```mermaid ` blocks in Markdown, remapping error line numbers to exact Markdown line numbers.
   - `render <file|-> [--format ascii|svg] [-o <out>] [--block N] [--theme <name>] [--charset unicode|ascii] [--width N|auto] [--static-colors]` — renders SVG or terminal ASCII/Unicode previews.
   - `extract <markdown> [--out-dir <dir>] [--json]` — extracts fenced Mermaid blocks with line spans.
   - `types [--json]` — lists available local reference docs.
+
+The script loads Mermaid in this order: `MERMAID_MODULE_PATH`, `node_modules/mermaid` found upward from the working directory, the skill's own `node_modules`, a per-user cache, a `mermaid` binary on `PATH`, and finally downloads the pinned `mermaid@13.0.0` with `npx`. Loading from the working directory runs that project's installed code: in an untrusted repository set `MERMAID_MODULE_PATH` to a known install, and tell the user before the first run triggers a download.
 
 ## Critical Gotchas & Parser Traps
 

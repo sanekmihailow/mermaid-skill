@@ -8,7 +8,12 @@ import { fileURLToPath } from 'node:url';
 
 import { normalizeMarkdown } from '../scripts/sync-docs.mjs';
 import { parseSkillFrontmatter, validateRepo } from '../scripts/validate-repo.mjs';
-import { extractMermaidBlocks, remapErrorLine } from '../skills/mermaid/scripts/mermaid-tool.mjs';
+import {
+  extractMermaidBlocks,
+  isTrustedCacheFile,
+  remapErrorLine,
+  resolveCacheFile,
+} from '../skills/mermaid/scripts/mermaid-tool.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -77,6 +82,38 @@ describe('extractMermaidBlocks & remapErrorLine', () => {
     const blocks = extractMermaidBlocks(md);
     assert.equal(blocks.length, 1);
     assert.match(blocks[0].code, /Real --> Block/);
+  });
+});
+
+describe('mermaid entry cache', () => {
+  it('lives in a per-user cache dir, never in the shared temp dir', () => {
+    const file = resolveCacheFile({ XDG_CACHE_HOME: '/home/u/.cache' });
+    if (process.platform !== 'win32') {
+      assert.equal(file, path.join('/home/u/.cache', 'mermaid-skill', 'mermaid-v13-entry.txt'));
+      assert.equal(resolveCacheFile({ XDG_CACHE_HOME: 'relative' }).startsWith(os.homedir()), true);
+    }
+    assert.equal(resolveCacheFile({}).startsWith(os.tmpdir() + path.sep), false);
+  });
+
+  it('trusts only own regular files not writable by others', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mermaid-skill-cache-'));
+    try {
+      const file = path.join(tmpDir, 'entry.txt');
+      assert.equal(isTrustedCacheFile(file), false, 'missing file');
+      fs.writeFileSync(file, '/x\n', { mode: 0o600 });
+      fs.chmodSync(file, 0o600);
+      assert.equal(isTrustedCacheFile(file), true, 'own 0600 file');
+      if (process.platform !== 'win32') {
+        fs.chmodSync(file, 0o666);
+        assert.equal(isTrustedCacheFile(file), false, 'world-writable file');
+        const link = path.join(tmpDir, 'link.txt');
+        fs.chmodSync(file, 0o600);
+        fs.symlinkSync(file, link);
+        assert.equal(isTrustedCacheFile(link), false, 'symlink');
+      }
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });
 

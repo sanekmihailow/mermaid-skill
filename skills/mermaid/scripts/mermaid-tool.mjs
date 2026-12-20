@@ -4,7 +4,7 @@
  * diagrams (SVG and Unicode/ASCII) in pure Node.js without a headless browser.
  *
  * Requires Node.js >= 20. Resolves Mermaid v13 automatically from local node_modules,
- * PATH, cache, or on-demand via `npx mermaid@13`.
+ * PATH, a per-user cache, or on-demand via `npx mermaid@13.0.0` (pinned).
  */
 
 import { execFileSync } from 'node:child_process';
@@ -17,7 +17,7 @@ import { parseArgs } from 'node:util';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SKILL_ROOT = path.resolve(__dirname, '..');
 const REFERENCES_DIR = path.join(SKILL_ROOT, 'references');
-const CACHE_FILE = path.join(os.tmpdir(), 'mermaid-skill-v13-entry.txt');
+const MERMAID_NPX_SPEC = 'mermaid@13.0.0';
 
 const MARKDOWN_EXTS = new Set(['.md', '.mdx', '.markdown']);
 const DIAGRAM_EXTS = new Set(['.mmd', '.mermaid']);
@@ -147,6 +147,63 @@ export function remapErrorLine(blockLine, blockStartLine) {
 }
 
 /**
+ * Per-user cache file for the resolved Mermaid entry path. It never lives in a
+ * shared temp dir: another local user could plant a path there and get code
+ * imported by this script.
+ *
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {string}
+ */
+export function resolveCacheFile(env = process.env) {
+  let base;
+  if (process.platform === 'win32') {
+    base = env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+  } else {
+    base = env.XDG_CACHE_HOME && path.isAbsolute(env.XDG_CACHE_HOME) ? env.XDG_CACHE_HOME : path.join(os.homedir(), '.cache');
+  }
+  return path.join(base, 'mermaid-skill', 'mermaid-v13-entry.txt');
+}
+
+/**
+ * True when `file` is safe to trust: on POSIX it must be owned by the current
+ * user and not writable by group or others.
+ *
+ * @param {string} file
+ * @returns {boolean}
+ */
+export function isTrustedCacheFile(file) {
+  try {
+    const st = fs.lstatSync(file);
+    if (!st.isFile()) return false;
+    if (typeof process.getuid !== 'function') return true;
+    return st.uid === process.getuid() && (st.mode & 0o022) === 0;
+  } catch {
+    return false;
+  }
+}
+
+function readCachedEntry() {
+  const cacheFile = resolveCacheFile();
+  if (!isTrustedCacheFile(cacheFile)) return null;
+  try {
+    return fs.readFileSync(cacheFile, 'utf8').trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedEntry(entryPath) {
+  try {
+    const cacheFile = resolveCacheFile();
+    fs.mkdirSync(path.dirname(cacheFile), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(cacheFile, `${entryPath}\n`, { encoding: 'utf8', mode: 0o600 });
+    fs.chmodSync(cacheFile, 0o600);
+  } catch {
+    // Cache write is best-effort.
+  }
+}
+
+/**
  * Verify that a `mermaid/dist/index.js` entry belongs to Mermaid v13+.
  * @param {string} entryPath
  * @returns {string | null} version string if v13+, else null
@@ -223,7 +280,8 @@ function findLocalNodeModulesMermaid(startDir) {
 /**
  * Resolve and dynamically import the Mermaid v13 ESM module.
  * Fast path (<5ms) uses local node_modules, cached path, or PATH; cold path
- * bootstraps `mermaid@13` once via `npx` and caches its entry path.
+ * bootstraps the pinned `mermaid@13.0.0` once via `npx` and caches its entry
+ * path in a per-user cache file.
  *
  * @returns {Promise<{ mod: any, version: string, entryPath: string }>}
  */
@@ -250,8 +308,8 @@ export async function loadMermaid() {
   }
 
   // 3. Cached npx entry path from an earlier run.
-  if (fs.existsSync(CACHE_FILE)) {
-    const cached = fs.readFileSync(CACHE_FILE, 'utf8').trim();
+  const cached = readCachedEntry();
+  if (cached) {
     const version = readMermaidV13Version(cached);
     if (version) {
       const mod = await import(pathToFileURL(cached).href);
@@ -263,11 +321,7 @@ export async function loadMermaid() {
   const fromPath = findMermaidEntryInPath(process.env.PATH ?? '');
   if (fromPath) {
     const version = readMermaidV13Version(fromPath);
-    try {
-      fs.writeFileSync(CACHE_FILE, `${fromPath}\n`, 'utf8');
-    } catch {
-      // Cache write is best-effort.
-    }
+    writeCachedEntry(fromPath);
     const mod = await import(pathToFileURL(fromPath).href);
     return { mod, version, entryPath: fromPath };
   }
@@ -278,7 +332,7 @@ export async function loadMermaid() {
   try {
     npxPathOut = execFileSync(
       npxBin,
-      ['--yes', '--quiet', '-p', 'mermaid@13', 'node', '-e', 'console.log(process.env.PATH)'],
+      ['--yes', '--quiet', '-p', MERMAID_NPX_SPEC, 'node', '-e', 'console.log(process.env.PATH)'],
       {
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'pipe'],
@@ -287,21 +341,17 @@ export async function loadMermaid() {
     ).trim();
   } catch (err) {
     throw new Error(
-      `Failed to resolve mermaid@13 via npx. Install it locally (npm i -D mermaid@13) or check network access.\n${err.stderr || err.message}`,
+      `Failed to resolve ${MERMAID_NPX_SPEC} via npx. Install it locally (npm i -D ${MERMAID_NPX_SPEC}) or check network access.\n${err.stderr || err.message}`,
     );
   }
 
   const npxEntry = findMermaidEntryInPath(npxPathOut);
   if (!npxEntry) {
-    throw new Error('Could not locate mermaid@13 entry point after npx bootstrap.');
+    throw new Error(`Could not locate ${MERMAID_NPX_SPEC} entry point after npx bootstrap.`);
   }
 
   const version = readMermaidV13Version(npxEntry);
-  try {
-    fs.writeFileSync(CACHE_FILE, `${npxEntry}\n`, 'utf8');
-  } catch {
-    // Cache write is best-effort.
-  }
+  writeCachedEntry(npxEntry);
 
   const mod = await import(pathToFileURL(npxEntry).href);
   return { mod, version, entryPath: npxEntry };

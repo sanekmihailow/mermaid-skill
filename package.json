@@ -7,7 +7,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/WH-2099/mermaid-skill.git"
+    "url": "https://github.com/sanekmihailow/mermaid-skill.git"
   },
   "engines": {
     "node": ">=20.0.0"
