@@ -20,5 +20,6 @@
     "visualization",
     "svg",
     "ascii"
-  ]
+  ],
+  "hooks": "./hooks/claude-code.json"
 }

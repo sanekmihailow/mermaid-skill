@@ -17,6 +17,9 @@ import { parseArgs } from 'node:util';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SKILL_ROOT = path.resolve(__dirname, '..');
 const REFERENCES_DIR = path.join(SKILL_ROOT, 'references');
+export const PRIORITIES_FILE = path.join(SKILL_ROOT, 'priorities.json');
+export const PRIORITY_MIN = -1;
+export const PRIORITY_MAX = 4;
 const MERMAID_NPX_SPEC = 'mermaid@13.0.0';
 
 const MARKDOWN_EXTS = new Set(['.md', '.mdx', '.markdown']);
@@ -37,11 +40,18 @@ Commands:
   render <file|->        Render a diagram to SVG or Unicode/ASCII text
   extract <markdown>     Extract fenced \`\`\`mermaid blocks from a Markdown file
   types                  List available local references and Mermaid v13 diagram types
+  priorities             Show diagram type priorities (-1 never ... 4 preferred)
 
 Validate options:
   --stdin                Read diagram source from stdin (or pass "-" as target)
   --strict               Fail (exit 1) on Mermaid warnings as well as errors
   --json                 Emit machine-readable JSON report to stdout
+  --priorities <file>    Priorities file (default: priorities.json next to SKILL.md);
+                         a diagram whose type is at level -1 is reported as a warning
+
+Priorities options:
+  --priorities <file>    Priorities file to read instead of the default
+  --json                 Emit JSON to stdout
 
 Render options:
   --format svg|ascii     Output format (default: svg if --output ends with .svg, else ascii)
@@ -69,6 +79,98 @@ Examples:
   node scripts/mermaid-tool.mjs render flow.mmd --format ascii --width 80
   node scripts/mermaid-tool.mjs render docs/arch.md --block 2 --format svg -o arch.svg
 `;
+
+/** Mermaid diagramType values whose priorities.json key (reference file name) differs. */
+const DIAGRAM_TYPE_KEYS = {
+  'flowchart-v2': 'flowchart',
+  graph: 'flowchart',
+  sequence: 'sequenceDiagram',
+  class: 'classDiagram',
+  er: 'entityRelationshipDiagram',
+  gitGraph: 'gitgraph',
+  requirement: 'requirementDiagram',
+  swimlane: 'swimlanes',
+  journey: 'userJourney',
+  xychart: 'xyChart',
+  yaml: 'json',
+  state: 'stateDiagram',
+};
+
+/**
+ * Map a Mermaid diagramType (as returned by render) to its priorities.json key.
+ *
+ * @param {string | null | undefined} diagramType
+ * @returns {string | null}
+ */
+export function priorityKeyFor(diagramType) {
+  if (!diagramType) return null;
+  if (diagramType.startsWith('railroad')) return 'railroad';
+  if (diagramType.startsWith('c4') || diagramType.startsWith('C4')) return 'c4';
+  return DIAGRAM_TYPE_KEYS[diagramType] ?? diagramType;
+}
+
+function isPriorityLevel(value) {
+  return Number.isInteger(value) && value >= PRIORITY_MIN && value <= PRIORITY_MAX;
+}
+
+/**
+ * Read a priorities file. A missing default file means every type is at level 0.
+ *
+ * @param {string} [file]
+ * @returns {{file: string, default: number, levels: Record<string, string>, types: Record<string, number>}}
+ */
+export function loadPriorities(file = PRIORITIES_FILE) {
+  if (!fs.existsSync(file)) {
+    if (file === PRIORITIES_FILE) return { file, default: 0, levels: {}, types: {} };
+    throw new UsageError(`Priorities file not found: ${file}`);
+  }
+  let data;
+  try {
+    data = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (err) {
+    throw new UsageError(`Invalid JSON in priorities file ${file}: ${err.message}`);
+  }
+  const fallback = data.default ?? 0;
+  if (!isPriorityLevel(fallback)) {
+    throw new UsageError(`${file}: "default" must be an integer from ${PRIORITY_MIN} to ${PRIORITY_MAX}`);
+  }
+  const types = data.types ?? {};
+  for (const [key, level] of Object.entries(types)) {
+    if (!isPriorityLevel(level)) {
+      throw new UsageError(`${file}: "types.${key}" must be an integer from ${PRIORITY_MIN} to ${PRIORITY_MAX}`);
+    }
+  }
+  return { file, default: fallback, levels: data.levels ?? {}, types };
+}
+
+/**
+ * @param {{default: number, types: Record<string, number>}} priorities
+ * @param {string | null} key
+ * @returns {number | null}
+ */
+export function priorityOf(priorities, key) {
+  if (!key) return null;
+  return Object.hasOwn(priorities.types, key) ? priorities.types[key] : priorities.default;
+}
+
+/**
+ * Add priorityKey/priority to a validation result, and a PRIORITY_NEVER
+ * warning when its type is at level -1.
+ */
+export function applyPriority(result, priorities) {
+  const priorityKey = priorityKeyFor(result.diagramType);
+  const priority = priorityOf(priorities, priorityKey);
+  const warnings = [...result.warnings];
+  if (result.valid && priority === PRIORITY_MIN) {
+    warnings.push({
+      code: 'PRIORITY_NEVER',
+      message: `"${priorityKey}" is at level -1 (never use) in ${path.basename(priorities.file)}; use an allowed type unless the user insists on this one`,
+      blockLine: 1,
+      line: result.startLine,
+    });
+  }
+  return { ...result, priorityKey, priority, warnings };
+}
 
 /**
  * Extract all fenced `mermaid` code blocks from Markdown text.
@@ -481,6 +583,7 @@ async function cmdValidate(argv) {
       stdin: { type: 'boolean', default: false },
       strict: { type: 'boolean', default: false },
       json: { type: 'boolean', default: false },
+      priorities: { type: 'string' },
       help: { type: 'boolean', short: 'h', default: false },
     },
   });
@@ -490,6 +593,7 @@ async function cmdValidate(argv) {
     return EXIT_OK;
   }
 
+  const priorities = loadPriorities(values.priorities ? path.resolve(values.priorities) : undefined);
   const fromStdin = values.stdin || (positionals.length === 1 && positionals[0] === '-');
   if (!fromStdin && positionals.length === 0) {
     throw new UsageError('validate requires at least one file/directory path, "-", or --stdin.');
@@ -520,13 +624,12 @@ async function cmdValidate(argv) {
 
   const results = [];
   for (const item of items) {
-    results.push(
-      await validateSingleDiagram(mermaid, item.code, {
-        file: item.file,
-        blockIndex: item.blockIndex,
-        startLine: item.startLine,
-      }),
-    );
+    const result = await validateSingleDiagram(mermaid, item.code, {
+      file: item.file,
+      blockIndex: item.blockIndex,
+      startLine: item.startLine,
+    });
+    results.push(applyPriority(result, priorities));
   }
 
   const failedCount = results.filter((r) => !r.valid).length;
@@ -559,7 +662,8 @@ async function cmdValidate(argv) {
       const loc = `${r.file}:${r.startLine}`;
       if (r.valid) {
         const warnSuffix = r.warnings.length > 0 ? ` (${r.warnings.length} warning${r.warnings.length === 1 ? '' : 's'})` : '';
-        console.log(`PASS  ${loc} [block ${r.blockIndex}, ${r.diagramType ?? 'unknown'}]${warnSuffix}`);
+        const level = r.priority === null ? '' : `, priority ${r.priority}`;
+        console.log(`PASS  ${loc} [block ${r.blockIndex}, ${r.diagramType ?? 'unknown'}${level}]${warnSuffix}`);
         for (const w of r.warnings) {
           const wLoc = w.line ? `${r.file}:${w.line}` : loc;
           console.error(`  WARN  ${wLoc} [${w.code}] ${w.message}`);
@@ -846,6 +950,54 @@ async function cmdTypes(argv) {
   return EXIT_OK;
 }
 
+async function cmdPriorities(argv) {
+  const { values } = parseArgs({
+    args: argv,
+    allowPositionals: false,
+    options: {
+      json: { type: 'boolean', default: false },
+      priorities: { type: 'string' },
+      help: { type: 'boolean', short: 'h', default: false },
+    },
+  });
+
+  if (values.help) {
+    console.log(HELP_TEXT);
+    return EXIT_OK;
+  }
+
+  const priorities = loadPriorities(values.priorities ? path.resolve(values.priorities) : undefined);
+  const byLevel = new Map();
+  for (const [key, level] of Object.entries(priorities.types)) {
+    if (!byLevel.has(level)) byLevel.set(level, []);
+    byLevel.get(level).push(key);
+  }
+  const levels = [...byLevel.keys()].sort((a, b) => b - a);
+
+  if (values.json) {
+    console.log(
+      JSON.stringify(
+        {
+          file: priorities.file,
+          default: priorities.default,
+          levels: priorities.levels,
+          byLevel: Object.fromEntries(levels.map((l) => [l, byLevel.get(l)])),
+        },
+        null,
+        2,
+      ),
+    );
+  } else {
+    console.log(`Diagram type priorities from ${priorities.file} (unlisted types: ${priorities.default}):`);
+    for (const level of levels) {
+      const meaning = priorities.levels[level] ? ` (${priorities.levels[level]})` : '';
+      console.log(`\n${level}${meaning}:\n  ${byLevel.get(level).join(', ')}`);
+    }
+  }
+
+  return EXIT_OK;
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const subcommand = args[0];
@@ -873,6 +1025,9 @@ async function main() {
       case 'types':
       case 'list-types':
         code = await cmdTypes(rest);
+        break;
+      case 'priorities':
+        code = await cmdPriorities(rest);
         break;
       default:
         throw new UsageError(`Unknown command "${subcommand}". Run with --help to see available commands.`);

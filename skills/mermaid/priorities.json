@@ -1,0 +1,51 @@
+{
+  "levels": {
+    "-1": "never: use the closest allowed type instead and say why; build it only if the user insists",
+    "0": "maybe: only when no type with level 1 or higher fits the request",
+    "1": "will use",
+    "2": "use",
+    "3": "use often",
+    "4": "preferred"
+  },
+  "default": 0,
+  "types": {
+    "flowchart": 0,
+    "agentflow": 0,
+    "stateDiagram": 0,
+    "swimlanes": 0,
+    "userJourney": 0,
+
+    "sequenceDiagram": 0,
+    "zenuml": 0,
+    "classDiagram": 0,
+    "entityRelationshipDiagram": 0,
+    "usecase": 0,
+    "c4": 0,
+    "architecture": 0,
+    "block": 0,
+    "eventmodeling": 0,
+    "requirementDiagram": 0,
+
+    "gantt": 0,
+    "timeline": 0,
+    "gitgraph": 0,
+    "kanban": 0,
+
+    "xyChart": 0,
+    "pie": 0,
+    "sankey": 0,
+    "quadrantChart": 0,
+    "radar": 0,
+    "treemap": 0,
+    "venn": 0,
+    "ishikawa": 0,
+    "cynefin": 0,
+    "wardley": 0,
+
+    "mindmap": 0,
+    "treeView": 0,
+    "json": 0,
+    "packet": 0,
+    "railroad": 0
+  }
+}

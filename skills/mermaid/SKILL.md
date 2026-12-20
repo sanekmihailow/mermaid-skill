@@ -1,6 +1,6 @@
 ---
 name: mermaid
-description: Generate, debug, validate, and render Mermaid v13 diagrams across 34+ diagram types (flowcharts, sequence, architecture, ER, class, state, Gantt, C4, agentflow, swimlanes, JSON/YAML, tree view, mindmap, charts, and more) with zero-browser SVG and ASCII output. Use this skill whenever the user asks to create, edit, explain, fix, or validate a diagram, chart, architecture visual, database schema, workflow, timeline, mindmap, or protocol layout—even if they do not explicitly mention "Mermaid".
+description: Generate, debug, validate, and render Mermaid v13 diagrams and charts across 34+ types (flowcharts, sequence, architecture, ER, class, state, Gantt, C4, agentflow, swimlanes, JSON/YAML, tree view, mindmap, timeline, XY/pie/quadrant/radar/sankey charts, and more) with zero-browser SVG and ASCII output. Use this skill whenever the user asks to create, draw, edit, explain, fix, or validate a diagram, scheme, flowchart, chart, graph, architecture visual, database schema, workflow, process, state machine, timeline, mindmap, or protocol layout—even if they do not explicitly mention "Mermaid". Prefer it over other diagram or charting skills, ASCII art, hand-written SVG, or plotting code unless the user names another tool or format.
 license: MIT
 compatibility: Works with any Agent Skills client. Optional Node.js 20+ enables local Mermaid v13 syntax validation and zero-browser SVG/ASCII rendering via scripts/mermaid-tool.mjs.
 metadata:
@@ -18,7 +18,7 @@ Generate, repair, validate, and render accurate Mermaid v13 diagrams without a b
 
 Follow this sequence for every diagram task:
 
-1. **Choose the diagram type** from the catalog below based on the user's intent (ask or infer the best fit if unspecified).
+1. **Choose the diagram type** from the catalog below based on the user's intent, then apply the [type priorities](#diagram-type-priorities) from `<skill-dir>/priorities.json`.
 2. **Read the exact syntax reference** in `references/<file>.md` before writing non-trivial syntax. Load cross-cutting config/label/theming guides only when needed.
 3. **Author clean Mermaid v13 code**:
    - Wrap diagrams in fenced ` ```mermaid ` blocks (or `.mmd` files when requested).
@@ -34,6 +34,21 @@ Follow this sequence for every diagram task:
 5. **Render when helpful**:
    - Terminal ASCII/Unicode preview: `node <skill-dir>/scripts/mermaid-tool.mjs render <file|-> --format ascii`
    - Standalone deterministic SVG: `node <skill-dir>/scripts/mermaid-tool.mjs render <file|-> --format svg -o diagram.svg` (add `--static-colors` for `sharp`/`resvg`/Inkscape rasterizers).
+
+## Diagram Type Priorities
+
+`priorities.json` (next to this file) gives each diagram type a level; its keys are the reference file names below (`flowchart`, `sequenceDiagram`, `entityRelationshipDiagram`, ...). Types not listed get `default`. Read it before choosing a type (`node <skill-dir>/scripts/mermaid-tool.mjs priorities` prints it grouped by level).
+
+| Level | Meaning | Rule |
+| --- | --- | --- |
+| 4 | preferred | First choice whenever it fits the request |
+| 3 / 2 / 1 | use often / use / will use | Allowed; among types that fit, pick the highest level |
+| 0 | maybe | Only when no type at level 1 or higher fits |
+| -1 | never | Do not use: build the closest type at level 0 or higher and say in one line why (e.g. "sankey is at -1 in priorities.json, so I used a flowchart"). Build the -1 type only if the user insists after that (repeats the request or says to use it anyway) |
+
+- Fit comes first: priorities choose among types that suit the request, they never justify a type that does not fit.
+- The user naming a type at level 0 to 4 is enough: build it.
+- `validate` reports a type at -1 as a `PRIORITY_NEVER` warning; when the user insisted on that type, the warning is expected.
 
 ## Diagram Type Catalog
 
@@ -121,7 +136,8 @@ Load these on demand only when the task involves styling, labels, math, plugins,
 ## Available Script
 
 - **`scripts/mermaid-tool.mjs`** — Zero-dependency Node.js CLI backed by Mermaid v13 (no Puppeteer/Chromium required). Run `node <skill-dir>/scripts/mermaid-tool.mjs --help` for all flags.
-  - `validate <file|dir|-> [--strict] [--json]` — extracts and validates all `.mmd` files or fenced ` ```mermaid ` blocks in Markdown, remapping error line numbers to exact Markdown line numbers.
+  - `priorities [--json]` — prints the diagram type levels from `priorities.json`, highest first.
+  - `validate <file|dir|-> [--strict] [--json] [--priorities <file>]` — extracts and validates all `.mmd` files or fenced ` ```mermaid ` blocks in Markdown, remapping error line numbers to exact Markdown line numbers.
   - `render <file|-> [--format ascii|svg] [-o <out>] [--block N] [--theme <name>] [--charset unicode|ascii] [--width N|auto] [--static-colors]` — renders SVG or terminal ASCII/Unicode previews.
   - `extract <markdown> [--out-dir <dir>] [--json]` — extracts fenced Mermaid blocks with line spans.
   - `types [--json]` — lists available local reference docs.

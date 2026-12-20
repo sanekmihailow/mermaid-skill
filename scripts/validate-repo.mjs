@@ -4,7 +4,8 @@
  *
  * Checks:
  *   1. Strict AAIF Agent Skills specification (agentskills.io/specification) for SKILL.md
- *   2. Bidirectional link integrity between SKILL.md and skills/mermaid/{references,scripts}
+ *   2. Bidirectional link integrity between SKILL.md and skills/mermaid/{references,scripts},
+ *      and skills/mermaid/priorities.json levels and type keys
  *   3. Normalized reference cleanliness (no leftover VitePress artifacts or broken ../ links)
  *   4. Portable assets/ rules (Agent Plugins §4.3.1: icon.png / icon.svg only)
  *   5. Open Agent Plugins 1.0 (root plugin.json, closed schema)
@@ -185,6 +186,84 @@ function unquoteYamlScalar(val) {
   return val;
 }
 
+/**
+ * Claude Code hooks referenced from .claude-plugin/plugin.json: the file must
+ * parse, and every ${CLAUDE_PLUGIN_ROOT}/... script a command runs must exist.
+ * hooks/hooks.json is avoided on purpose: Cursor and Gemini CLI read that path
+ * with their own, different hook formats.
+ */
+function checkClaudeHooks(hooksPath, errors) {
+  const label = '.claude-plugin/plugin.json "hooks"';
+  if (typeof hooksPath !== 'string' || !hooksPath.startsWith('./')) {
+    errors.push(`${label} must be a "./"-relative path string`);
+    return;
+  }
+  const filePath = path.resolve(REPO_ROOT, hooksPath);
+  if (path.relative(REPO_ROOT, filePath) === path.join('hooks', 'hooks.json')) {
+    errors.push(`${label} must not be hooks/hooks.json: Cursor and Gemini CLI read that path with other formats`);
+  }
+  const config = readJsonFile(filePath, errors);
+  if (!config) return;
+  if (!config.hooks || typeof config.hooks !== 'object') {
+    errors.push(`${hooksPath} is missing a "hooks" object`);
+    return;
+  }
+  for (const [event, groups] of Object.entries(config.hooks)) {
+    for (const group of Array.isArray(groups) ? groups : []) {
+      for (const hook of group?.hooks ?? []) {
+        if (hook.type !== 'command' || typeof hook.command !== 'string') {
+          errors.push(`${hooksPath} ${event}: each hook needs type "command" and a "command" string`);
+          continue;
+        }
+        for (const [, rel] of hook.command.matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/([^"'\s]+)/g)) {
+          if (!fs.existsSync(path.join(REPO_ROOT, rel))) {
+            errors.push(`${hooksPath} ${event}: script "${rel}" does not exist`);
+          }
+        }
+      }
+    }
+  }
+}
+
+/** Reference files that are guides or layout features, not diagram types. */
+const NON_TYPE_REFERENCES = new Set(['embedded-diagrams.md', 'grid-layout.md']);
+
+/**
+ * skills/mermaid/priorities.json: levels are integers from -1 to 4, and the
+ * type keys match the diagram reference files (a type missing from the file
+ * only warns, since it falls back to "default").
+ */
+function checkPriorities(errors, warnings) {
+  const priorities = readJsonFile(path.join(SKILL_DIR, 'priorities.json'), errors);
+  if (!priorities) return;
+  const isLevel = (v) => Number.isInteger(v) && v >= -1 && v <= 4;
+  if (!isLevel(priorities.default)) {
+    errors.push('skills/mermaid/priorities.json "default" must be an integer from -1 to 4');
+  }
+  if (!priorities.types || typeof priorities.types !== 'object' || Array.isArray(priorities.types)) {
+    errors.push('skills/mermaid/priorities.json is missing a "types" object');
+    return;
+  }
+  const typeKeys = new Set(
+    (fs.existsSync(REFERENCES_DIR) ? fs.readdirSync(REFERENCES_DIR) : [])
+      .filter((f) => f.endsWith('.md') && !f.startsWith('config-') && !NON_TYPE_REFERENCES.has(f))
+      .map((f) => f.slice(0, -'.md'.length)),
+  );
+  for (const [key, level] of Object.entries(priorities.types)) {
+    if (!typeKeys.has(key)) {
+      errors.push(`skills/mermaid/priorities.json type "${key}" has no references/${key}.md`);
+    }
+    if (!isLevel(level)) {
+      errors.push(`skills/mermaid/priorities.json type "${key}" must be an integer from -1 to 4 (got ${JSON.stringify(level)})`);
+    }
+  }
+  for (const key of typeKeys) {
+    if (!Object.hasOwn(priorities.types, key)) {
+      warnings.push(`skills/mermaid/priorities.json does not list "${key}"; it gets "default"`);
+    }
+  }
+}
+
 function readJsonFile(filePath, errors) {
   const rel = path.relative(REPO_ROOT, filePath);
   if (!fs.existsSync(filePath)) {
@@ -351,6 +430,8 @@ export function validateRepo() {
     errors.push('Missing bundled CLI script: skills/mermaid/scripts/mermaid-tool.mjs');
   }
 
+  checkPriorities(errors, warnings);
+
   // 3. Validate portable assets/ directory (Agent Plugins §4.3.1)
   if (!fs.existsSync(ASSETS_DIR)) {
     errors.push('Missing assets/ directory for portable plugin icons');
@@ -459,6 +540,7 @@ export function validateRepo() {
         errors.push(`.claude-plugin/plugin.json "homepage" is not a valid URL: "${claudePlugin.homepage}"`);
       }
     }
+    if (claudePlugin.hooks !== undefined) checkClaudeHooks(claudePlugin.hooks, errors);
     if (claudePlugin.version) versionSources.push(['.claude-plugin/plugin.json', claudePlugin.version]);
   }
 

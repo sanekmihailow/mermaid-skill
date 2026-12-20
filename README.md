@@ -82,6 +82,27 @@ Visualize this config.yaml as a Mermaid YAML diagram and preview it in ASCII
 Validate every Mermaid block in docs/architecture.md and fix any syntax errors
 ```
 
+### Diagram Type Priorities
+
+`skills/mermaid/priorities.json` gives each diagram type a level, keyed by its reference file name:
+
+| Level | Meaning |
+| --- | --- |
+| `4` | preferred: first choice whenever it fits |
+| `3` / `2` / `1` | use often / use / will use: among types that fit, the highest level wins |
+| `0` | maybe: only when nothing at level 1 or higher fits (also the `default` for unlisted types) |
+| `-1` | never: the agent builds the closest allowed type and says why; it builds the -1 type only if you insist |
+
+```json
+{ "default": 0, "types": { "flowchart": 4, "sequenceDiagram": 3, "pie": 1, "sankey": -1 } }
+```
+
+`mermaid-tool.mjs priorities` prints the levels, and `validate` reports a diagram whose type is at `-1` as a `PRIORITY_NEVER` warning (an error under `--strict`). `npm run validate` checks that every key matches a reference file and every level is from -1 to 4.
+
+### Skill Priority (Claude Code)
+
+The skill's description tells agents to prefer it over other diagram or charting skills, ASCII art, hand-written SVG and plotting code. In Claude Code the plugin also ships a `UserPromptSubmit` hook (`hooks/claude-code.json`, wired from `.claude-plugin/plugin.json`): when a prompt asks for a diagram, scheme or chart (in English or Russian), it adds a note to the context telling Claude to use `mermaid:mermaid`, with the types at levels 4, 3 and -1 from `priorities.json`. The note itself says to follow the user when they name another tool or format. The hook needs Node.js on `PATH`, never blocks a prompt, and is not used by other CLIs or by `npx skills` installs.
+
 ### Bundled Zero-Browser CLI
 
 Requires Node.js 20+. Mermaid v13 is resolved in this order: `MERMAID_MODULE_PATH`, `node_modules/mermaid` upward from the working directory, the skill's own `node_modules`, a per-user cache (`$XDG_CACHE_HOME/mermaid-skill/`, `~/.cache/mermaid-skill/` or `%LOCALAPPDATA%\mermaid-skill\`), a `mermaid` binary on `PATH`, and finally the pinned `mermaid@13.0.0` downloaded with `npx`.

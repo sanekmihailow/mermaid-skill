@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Diagram priority: the `SKILL.md` description tells agents to prefer this skill over other diagram or charting skills, ASCII art, hand-written SVG and plotting code, and now names charts (XY, pie, quadrant, radar, sankey) explicitly.
+- Claude Code `UserPromptSubmit` hook (`hooks/diagram-priority.mjs`, wired through `hooks/claude-code.json` in `.claude-plugin/plugin.json`) that points diagram and chart requests, in English and Russian, to `mermaid:mermaid`. It sits outside `hooks/hooks.json` because Cursor and Gemini CLI read that path with their own hook formats.
+- Diagram type priorities: `skills/mermaid/priorities.json` gives each type a level from `-1` (never: use the closest allowed type unless the user insists) through `0` (maybe, also the default) to `4` (preferred). `SKILL.md` applies them when choosing a type, `mermaid-tool.mjs priorities` prints them, `validate` reports a `-1` type as a `PRIORITY_NEVER` warning (`--priorities <file>` reads another file), and the Claude Code hook adds levels 4, 3 and -1 to its note.
+- `validate-repo.mjs` checks `priorities.json` (levels from -1 to 4, keys matching reference files) and that the Claude Code hooks file parses and that every script it runs exists; tests cover the hook's matching and output.
+
 ### Fixed
 
 - `mermaid-tool.mjs` keeps the resolved Mermaid entry path in a per-user cache (`$XDG_CACHE_HOME/mermaid-skill/`, `~/.cache/mermaid-skill/`, `%LOCALAPPDATA%\mermaid-skill\`, file mode 0600) instead of a fixed name in the shared temp dir, and ignores a cache file not owned by the current user, writable by others or a symlink: another local user could plant a path there and get their code imported.

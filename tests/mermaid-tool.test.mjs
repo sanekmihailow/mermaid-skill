@@ -8,9 +8,14 @@ import { fileURLToPath } from 'node:url';
 
 import { normalizeMarkdown } from '../scripts/sync-docs.mjs';
 import { parseSkillFrontmatter, validateRepo } from '../scripts/validate-repo.mjs';
+import { DIAGRAM_CONTEXT, diagramContextFor, prioritySummary } from '../hooks/diagram-priority.mjs';
 import {
+  applyPriority,
   extractMermaidBlocks,
   isTrustedCacheFile,
+  loadPriorities,
+  priorityKeyFor,
+  priorityOf,
   remapErrorLine,
   resolveCacheFile,
 } from '../skills/mermaid/scripts/mermaid-tool.mjs';
@@ -157,6 +162,110 @@ describe('normalizeMarkdown (sync-docs.mjs)', () => {
     assert.ok(normalized.includes('```mermaid\nflowchart LR'));
     assert.ok(!normalized.includes('```mermaid-example'));
     assert.ok(normalized.includes('> See [Theming](config-theming.md).'));
+  });
+});
+
+function writePriorities(types, extra = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mermaid-priorities-'));
+  const file = path.join(dir, 'priorities.json');
+  fs.writeFileSync(file, JSON.stringify({ default: 0, types, ...extra }));
+  return file;
+}
+
+describe('diagram type priorities', () => {
+  it('maps Mermaid diagramType values to priorities.json keys', () => {
+    assert.equal(priorityKeyFor('flowchart-v2'), 'flowchart');
+    assert.equal(priorityKeyFor('er'), 'entityRelationshipDiagram');
+    assert.equal(priorityKeyFor('sequence'), 'sequenceDiagram');
+    assert.equal(priorityKeyFor('railroadEbnf'), 'railroad');
+    assert.equal(priorityKeyFor('yaml'), 'json');
+    assert.equal(priorityKeyFor('mindmap'), 'mindmap');
+    assert.equal(priorityKeyFor(null), null);
+  });
+
+  it('falls back to "default" for unlisted types and rejects levels outside -1..4', () => {
+    const priorities = loadPriorities(writePriorities({ flowchart: 4, sankey: -1 }));
+    assert.equal(priorityOf(priorities, 'flowchart'), 4);
+    assert.equal(priorityOf(priorities, 'sankey'), -1);
+    assert.equal(priorityOf(priorities, 'pie'), 0);
+    assert.throws(() => loadPriorities(writePriorities({ pie: 5 })), /from -1 to 4/);
+    assert.throws(() => loadPriorities(writePriorities({}, { default: 'x' })), /"default"/);
+    assert.throws(() => loadPriorities('/nonexistent/priorities.json'), /not found/);
+  });
+
+  it('adds a PRIORITY_NEVER warning only to valid diagrams at level -1', () => {
+    const priorities = loadPriorities(writePriorities({ sankey: -1, flowchart: 4 }));
+    const base = { file: 'x.md', blockIndex: 1, startLine: 3, valid: true, warnings: [], error: null };
+    const never = applyPriority({ ...base, diagramType: 'sankey' }, priorities);
+    assert.equal(never.priority, -1);
+    assert.deepEqual(
+      never.warnings.map((w) => [w.code, w.line]),
+      [['PRIORITY_NEVER', 3]],
+    );
+    const preferred = applyPriority({ ...base, diagramType: 'flowchart-v2' }, priorities);
+    assert.equal(preferred.priorityKey, 'flowchart');
+    assert.equal(preferred.priority, 4);
+    assert.deepEqual(preferred.warnings, []);
+  });
+
+  it('hook summary names levels 4, 3 and -1, and is empty when none are set', () => {
+    const summary = prioritySummary(writePriorities({ flowchart: 4, sequenceDiagram: 3, sankey: -1, pie: 1 }));
+    assert.match(summary, /preferred \(4\): flowchart/);
+    assert.match(summary, /used often \(3\): sequenceDiagram/);
+    assert.match(summary, /never \(-1\): sankey/);
+    assert.doesNotMatch(summary, /pie/);
+    assert.equal(prioritySummary(writePriorities({ pie: 0 })), '');
+    assert.equal(prioritySummary('/nonexistent/priorities.json'), '');
+    assert.equal(
+      diagramContextFor('draw a diagram', writePriorities({ flowchart: 4 })),
+      `${DIAGRAM_CONTEXT} ${prioritySummary(writePriorities({ flowchart: 4 }))}`,
+    );
+  });
+});
+
+describe('diagram priority hook (hooks/diagram-priority.mjs)', () => {
+  const HOOK_PATH = path.join(REPO_ROOT, 'hooks', 'diagram-priority.mjs');
+  const NO_PRIORITIES = '/nonexistent/priorities.json';
+
+  it('flags diagram and chart requests in English and Russian', () => {
+    for (const prompt of [
+      'Draw a sequence diagram for OAuth login',
+      'make a flowchart of the deploy',
+      'ERD for the users table',
+      'visualize the CI pipeline',
+      'bar chart of monthly revenue',
+      'нарисуй схему авторизации',
+      'сделай блок-схему процесса',
+      'Построй ER-диаграмму для заказов',
+      'построй график продаж по месяцам',
+      'диаграмма Ганта для релиза',
+      'Validate the mermaid blocks in docs/',
+    ]) {
+      assert.equal(diagramContextFor(prompt, NO_PRIORITIES), DIAGRAM_CONTEXT, prompt);
+    }
+  });
+
+  it('stays silent for other prompts and bad input', () => {
+    for (const prompt of ['fix the failing test', 'переименуй функцию', 'commit this', '', null, 42]) {
+      assert.equal(diagramContextFor(prompt, NO_PRIORITIES), null, String(prompt));
+    }
+  });
+
+  it('prints UserPromptSubmit additionalContext JSON, and nothing on bad stdin', () => {
+    const hit = spawnSync(process.execPath, [HOOK_PATH], {
+      input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt: 'нарисуй диаграмму' }),
+      encoding: 'utf8',
+    });
+    assert.equal(hit.status, 0);
+    const output = JSON.parse(hit.stdout).hookSpecificOutput;
+    assert.equal(output.hookEventName, 'UserPromptSubmit');
+    assert.ok(output.additionalContext.startsWith(DIAGRAM_CONTEXT));
+
+    for (const input of [JSON.stringify({ prompt: 'run the tests' }), 'not json']) {
+      const miss = spawnSync(process.execPath, [HOOK_PATH], { input, encoding: 'utf8' });
+      assert.equal(miss.status, 0);
+      assert.equal(miss.stdout, '');
+    }
   });
 });
 
@@ -341,6 +450,21 @@ describe('mermaid-tool.mjs CLI (live Mermaid v13)', () => {
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+
+  it('reports a -1 type as PRIORITY_NEVER, failing only under --strict', () => {
+    const file = writePriorities({ sankey: -1 });
+    const input = 'sankey\nA,B,10\n';
+    const loose = runTool(['validate', '-', '--priorities', file], { input });
+    assert.equal(loose.status, 0, loose.stderr);
+    assert.match(loose.stdout, /sankey, priority -1/);
+    assert.match(loose.stderr, /PRIORITY_NEVER/);
+    const strict = runTool(['validate', '-', '--strict', '--priorities', file], { input });
+    assert.equal(strict.status, 1);
+
+    const listed = runTool(['priorities', '--json', '--priorities', file]);
+    assert.equal(listed.status, 0, listed.stderr);
+    assert.deepEqual(JSON.parse(listed.stdout).byLevel, { '-1': ['sankey'] });
   });
 
   it('lists local reference docs via types --json', () => {

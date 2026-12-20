@@ -1,0 +1,16 @@
+{
+  "description": "Points diagram and chart requests to the mermaid:mermaid skill.",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/diagram-priority.mjs\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
